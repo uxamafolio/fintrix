@@ -1,0 +1,17 @@
+{
+    "include": [
+        "src"
+    ],
+    "exclude": [
+        "**/node_modules",
+        "**/__pycache__"
+    ],
+    "ignore": [
+        "src/adapters/market_data.py"
+    ],
+    "typeCheckingMode": "basic",
+    "reportMissingImports": "warning",
+    "pythonVersion": "3.10",
+    "pythonPlatform": "Darwin"
+}
+

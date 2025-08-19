@@ -1,0 +1,18 @@
+[Unit]
+Description=Fintrix AI Market Data Monitor
+After=network.target
+
+[Service]
+Type=simple
+User=usama
+WorkingDirectory=/Users/usama/fintrix_ai
+ExecStart=/Users/usama/fintrix_ai/.venv/bin/python -m scripts.market_data_monitor
+Restart=on-failure
+RestartSec=30s
+
+# Logging
+StandardOutput=append:/var/log/fintrix/market_data_monitor.log
+StandardError=append:/var/log/fintrix/market_data_monitor_error.log
+
+[Install]
+WantedBy=multi-user.target

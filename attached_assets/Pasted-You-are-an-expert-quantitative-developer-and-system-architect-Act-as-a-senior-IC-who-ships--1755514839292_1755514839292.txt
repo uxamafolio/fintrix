@@ -1,0 +1,219 @@
+You are an expert **quantitative developer** and **system architect**. Act as a senior IC who ships production systems.
+
+Design and implement **Fintrix AI**: a **real-time, multi-asset trading signal engine** with backtesting, alerting, and paper trading. Deliver a complete, runnable repo with production-grade Python code, DevOps, and docs.
+
+---
+
+## Scope & Outcomes (What to deliver)
+
+Produce, in order:
+
+1. **Repository layout** (tree) and a short rationale for each folder/file.
+2. **pyproject.toml** (Poetry preferred) or **requirements.txt**, plus **Makefile** with standard tasks.
+3. **Infrastructure & standards**:
+
+   * Python **3.10+**, **asyncio**, structured logging (JSON), **type hints**, **pydantic** settings.
+   * Linters/formatters (**ruff**, **black**), **mypy**, **pre-commit** config.
+   * **Dockerfile** and **docker-compose.yml** (local run: app + optional Redis/SQLite/Postgres).
+   * **.env.example** with all required secrets/keys.
+4. **Data layer** (adapters + storage):
+
+   * Crypto OHLCV via **ccxt** (Binance Spot by default; param to switch exchanges).
+   * Gold (XAUUSD) OHLCV via **Twelve Data** (or pluggable provider interface).
+   * **Resampling** (1m → 15m/30m/1h), UTC bar alignment rules, missing-bar handling.
+   * Local persistence: **/data/raw** and **/data/processed** in **Parquet** (preferred) or CSV.
+   * Rate-limit aware fetching with retries, exponential backoff, and jitter.
+5. **Strategy layer** (modular, pluggable):
+
+   * Technical composite strategy:
+
+     * Fast/Slow **EMA** crossover.
+     * **RSI** filter (long/short thresholds).
+     * **Pullback %** (from recent swing).
+     * **ATR-based** stop distance (with volatility sizing option).
+   * Signal object schema (`pydantic`): `symbol`, `timeframe`, `direction`, `entry`, `sl`, `tp[]`, `rr`, `bar_open_time`, `params_hash`, `confidence`.
+   * Output **LONG / SHORT / NO\_TRADE** with **Entry, SL, TP1/TP2** (configurable TP ladder).
+6. **Backtesting engine**:
+
+   * Event-driven or vectorized engine supporting:
+
+     * Fees, slippage, partial fills (simple models ok), ATR stop, multi-TP with scale-out.
+     * Position sizing: fixed %, or ATR-based risk per trade.
+   * Metrics: **Win rate, Profit factor, Max drawdown, Sharpe, Sortino, CAGR**, trades table.
+   * **Walk-forward** split (train/valid) + parameter sweep (**Optuna** optional) with overfitting guard.
+   * Persist last run features to `data/last_run_features.parquet`.
+7. **Scanner & scheduler**:
+
+   * **Async** multi-symbol, multi-timeframe scanning (BTC, ETH, SOL, XRP, ADA, DOGE, BNB, LINK, and **XAUUSD**).
+   * Target timeframes: **1m, 15m, 30m, 1h**.
+   * **Per-symbol parameters** via YAML/JSON config.
+   * CLI to run **one-shot** or **looped** with sleep interval; cron-safe and idempotent.
+8. **Alerts & dedup**:
+
+   * **Telegram bot** integration (HTML-formatted messages; per-asset precision).
+   * **Deduplication**: no repeat alerts within the same bar. Use a deterministic **signal key**:
+     `hash(symbol, timeframe, bar_open_time, direction, entry, sl, tp[])` stored in SQLite/Redis or LRU.
+   * Throttling, retries, and graceful error handling.
+9. **Paper trading (phase 1) + live-ready (phase 2)**:
+
+   * **Binance Testnet** via ccxt for paper orders (create/cancel/query, PnL).
+   * Risk engine: max risk per trade %, max portfolio exposure, daily loss stop.
+   * Clean abstraction so switching to live keys later is a config change.
+10. **Dashboard (nice-to-have)**:
+
+    * Minimal **Streamlit** app: latest signals, equity curve, paper PnL, next run countdown.
+11. **Docs**:
+
+    * **README.md** (quickstart, commands).
+    * **ARCHITECTURE.md** (data flow, modules, event model).
+    * **STRATEGIES.md** (math/specs, parameters).
+    * **OPERATIONS.md** (secrets, running in Docker, troubleshooting).
+    * **RISK.md** (position sizing, limits).
+12. **Tests**:
+
+    * **pytest** unit tests for: indicators, strategy decisions, backtest accounting, dedup logic.
+    * A **smoke test** that runs the end-to-end flow on a tiny fixture dataset.
+
+---
+
+## Functional Requirements (Behavior)
+
+* **Assets**: BTC/USDT, ETH/USDT, SOL/USDT, XRP/USDT, ADA/USDT, DOGE/USDT, BNB/USDT, LINK/USDT, XAUUSD.
+* **Timeframes**: 1m, 15m, 30m, 1h (resample lower → higher with strict bar boundaries, UTC).
+* **Signals** must include:
+
+  * Entry, Stop Loss, TP1/TP2 (configurable count/ratios), and **Risk/Reward**.
+* **Backtests** must output: Win rate, Profit factor, Max DD, Sharpe (annualized), trades CSV/Parquet.
+* **Parallel scanning** with per-coin params (e.g., RSI thresholds differ per symbol).
+* **Alert format** (Telegram, sample):
+
+  ```
+  [BTC/USDT | 15m | UTC 2025-08-18 10:15]
+  LONG signal
+  Entry: 52,300
+  SL: 51,800
+  TP1: 52,800 | TP2: 53,400
+  RR: 2.1    Confidence: 0.63
+  ```
+* **Dedup**: never send the same signal twice for the same `(symbol, timeframe, bar_open_time)`.
+* **Persistence**: cache exchange metadata (e.g., tick sizes) and use per-asset decimal precision.
+
+---
+
+## Non-Functional Requirements (Quality)
+
+* **Robustness**: retry + backoff on network errors; circuit breaker for persistent failures.
+* **Observability**: structured JSON logs, correlation IDs per run, timing metrics.
+* **Config-first**: everything adjustable via `config.yaml` / env vars (`pydantic.BaseSettings`).
+* **Determinism**: backtests reproducible given seed and data snapshot.
+* **Security**: load secrets from `.env`; never hardcode keys; validate config at startup.
+* **Performance**: prefer **Polars** (or pandas) for transforms; use **asyncio.gather** wisely; respect ccxt rate limits.
+* **Time**: use **UTC everywhere**; store bar timestamps as bar **open** time.
+
+---
+
+## Technical Design (How to build it)
+
+* **Modules** (example):
+
+  ```
+  /src
+    /adapters
+      ccxt_client.py          # async spot OHLCV + exchange info
+      gold_provider.py        # Twelve Data client
+    /data
+      schema.py               # pydantic models: Candle, Signal, Trade, BacktestResult
+      store.py                # parquet/csv IO, path helpers
+      resample.py             # 1m→15m/30m/1h with gap handling
+    /indicators
+      ema.py, rsi.py, atr.py, swings.py
+    /strategy
+      composite.py            # EMA x RSI x PB x ATR stop; returns Signal | NO_TRADE
+      params.py               # per-symbol defaults
+    /backtest
+      engine.py               # entries/exits, fees, slippage, partial TPs
+      metrics.py              # winrate, PF, MDD, Sharpe/Sortino/CAGR
+    /scanner
+      runner.py               # asyncio coordinator; per-asset tasks; dedup calls
+      dedup.py                # signal key store (sqlite/redis/in-memory LRU)
+      risk.py                 # exposure caps, per-trade risk sizing
+    /alerts
+      telegram.py             # send_message(), formatting, retries, throttle
+    /config
+      settings.py             # pydantic settings + .env
+  /scripts
+    fetch.py                  # fetch & persist raw/resampled
+    backtest.py               # run backtest, print metrics, save artifacts
+    scan_async.py             # multi-asset looped scanner (—loop —sleep 300)
+    paper_trade.py            # binance testnet paper trading harness
+  ```
+* **CLI**: use **Typer** or **argparse**; every script must have `--help`.
+* **Resampling rules**: forward-fill only where safe; otherwise drop incomplete last bar unless `--include-incomplete` is set.
+* **Precision**: derive price/qty decimals from exchange info; round entry/SL/TP accordingly.
+* **Fees/slippage** defaults\*\*:\*\* fee 0.04% per side; slippage model configurable.
+
+---
+
+## Advanced Roadmap (Implement as stubs or optional modules)
+
+* Switch from polling to **websocket feeds** (ccxt.pro) with message coalescing.
+* **Streamlit** dashboard: last signals, open paper positions, equity, countdown.
+* **Optimizer**: Optuna sweeps with walk-forward; save best params per symbol/timeframe.
+* **Feature store**: export engineered features for ML models (e.g., sentiment/volatility regime filter).
+* **Live trading**: dry-run guardrails, order heartbeat, kill-switch, and daily loss limit.
+
+---
+
+## Acceptance Criteria (Definition of Done)
+
+* `make setup` installs deps; `make test` passes; `make lint` clean.
+* `python scripts/fetch.py --symbol BTCUSDT --tf 1m --limit 1000` saves data.
+* `python scripts/backtest.py --symbol BTCUSDT --tf 15m` prints metrics & writes artifacts.
+* `python scripts/scan_async.py --symbols BTCUSDT,ETHUSDT --tfs 15m,30m --loop --sleep 300` runs stably and logs structured outputs.
+* Sending a real alert to Telegram works when `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` are provided.
+* Paper trade on Binance Testnet can be placed, queried, and closed with config only (no code changes).
+
+---
+
+## Example Commands
+
+```bash
+# One-time setup
+make setup
+cp .env.example .env  # fill keys
+
+# Quick data fetch & resample
+python scripts/fetch.py --symbol ETHUSDT --tf 1m --limit 2000 --resample 15m
+
+# Backtest with custom params
+python scripts/backtest.py --symbol BTCUSDT --tf 30m --fast 20 --slow 50 --rsi_long_min 52 --rsi_short_max 48 --pb 0.02 --atr_mult 1.8
+
+# Run async scanner (looped)
+python scripts/scan_async.py --symbols BTCUSDT,ETHUSDT,SOLUSDT,XAUUSD --tfs 15m,30m --loop --sleep 300
+
+# Paper trade
+python scripts/paper_trade.py --symbol BTCUSDT --tf 15m --risk_pct 0.5
+```
+
+---
+
+## Data & Secrets
+
+* Crypto: **ccxt** (Binance Spot default).
+* Gold: **Twelve Data** (API key).
+* Env vars in `.env`:
+
+  * `BINANCE_API_KEY`, `BINANCE_SECRET_KEY`
+  * `BINANCE_TESTNET_API_KEY`, `BINANCE_TESTNET_SECRET_KEY`
+  * `TWELVE_DATA_API_KEY`
+  * `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`
+  * Optional: `REDIS_URL` or `DATABASE_URL` (SQLite by default).
+
+---
+
+## What I expect from you
+
+* Write **clean, modular, documented** code with docstrings and inline comments.
+* Explain each step briefly (what/why), then show the **ready-to-run** code/files.
+* After each milestone, provide a **quick test command** to prove it works.
+* Keep things **extensible**: new exchanges, strategies, and timeframes should be easy to add.

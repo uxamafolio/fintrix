@@ -1,0 +1,62 @@
+version: '3.8'
+
+services:
+  fintrix-app:
+    build: .
+    container_name: fintrix-app
+    ports:
+      - "5000:5000"
+      - "8000:8000"
+    environment:
+      - PYTHONPATH=/app/src
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+    depends_on:
+      - redis
+      - postgres
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: fintrix-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: fintrix-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_DB=fintrix
+      - POSTGRES_USER=fintrix
+      - POSTGRES_PASSWORD=fintrix123
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  dashboard:
+    build: .
+    container_name: fintrix-dashboard
+    ports:
+      - "8501:5000"
+    environment:
+      - PYTHONPATH=/app/src
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+    command: ["poetry", "run", "streamlit", "run", "dashboard/app.py", "--server.port", "5000", "--server.address", "0.0.0.0"]
+    depends_on:
+      - fintrix-app
+    restart: unless-stopped
+
+volumes:
+  redis_data:
+  postgres_data:

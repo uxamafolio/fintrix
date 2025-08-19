@@ -1,0 +1,182 @@
+# Fintrix AI Configuration File
+# This file contains non-sensitive configuration settings
+# Sensitive values like API keys should be set in environment variables or .env file
+
+# Application settings
+app_name: "Fintrix AI"
+app_version: "1.0.0"
+debug: false
+
+# Data storage
+data_dir: "./data"
+
+# Exchange settings
+exchange_id: "binance"
+sandbox_mode: true  # Set to false for live trading
+
+# Scanner configuration
+scanner_symbols:
+  - XAUUSD
+  - BTCUSDT
+  - ETHUSDT
+  - SOLUSDT
+  - XRPUSDT
+  - ADAUSDT
+  - DOGEUSDT
+  - BNBUSDT
+  - LINKUSDT
+
+scanner_timeframes:
+  - "1m"
+  - "15m"
+  - "30m"
+  - "1h"
+
+scanner_interval: 300  # seconds between scans
+
+# Risk management settings
+max_risk_per_trade_pct: 1.0     # Maximum risk per trade as % of portfolio
+max_portfolio_exposure_pct: 10.0 # Maximum total portfolio exposure %
+max_daily_loss_pct: 5.0         # Maximum daily loss %
+max_positions: 5                 # Maximum concurrent positions
+max_correlation_threshold: 0.8   # Maximum correlation between positions
+min_risk_reward_ratio: 1.2      # Minimum risk-reward ratio for signals
+
+# Signal deduplication
+dedup_expiry_hours: 24  # Hours before signal expires from dedup cache
+
+# Logging configuration
+log_level: "INFO"  # DEBUG, INFO, WARNING, ERROR, CRITICAL
+log_format: '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+json_logging: false  # Set to true for structured JSON logs in production
+
+# Performance settings
+max_concurrent_requests: 8  # Maximum concurrent API requests
+request_timeout: 30         # Request timeout in seconds
+retry_attempts: 3           # Number of retry attempts for failed requests
+
+# Backtesting settings
+initial_capital: 10000.0    # Initial capital for backtesting
+commission_rate: 0.001      # Commission rate per side (0.1%)
+slippage_rate: 0.0005      # Slippage rate (0.05%)
+
+# Dashboard settings
+dashboard_port: 8501        # Port for Streamlit dashboard
+dashboard_host: 'localhost'   # Host for dashboard (0.0.0.0 for external access)
+
+# Strategy parameters per symbol/timeframe
+# These can override default parameters for specific combinations
+symbol_params:
+  BTCUSDT:
+    15m:
+      ema_fast_period: 12
+      ema_slow_period: 26
+      rsi_long_min: 52
+      rsi_short_max: 48
+      atr_stop_multiplier: 2.2
+      min_confidence: 0.65
+    30m:
+      ema_fast_period: 20
+      ema_slow_period: 50
+      atr_stop_multiplier: 2.5
+      min_confidence: 0.7
+    1h:
+      atr_stop_multiplier: 3.0
+      min_confidence: 0.75
+
+  ETHUSDT:
+    15m:
+      atr_stop_multiplier: 2.0
+      pullback_max_pct: 7.0
+      min_confidence: 0.6
+    30m:
+      atr_stop_multiplier: 2.2
+      min_confidence: 0.65
+
+  SOLUSDT:
+    atr_stop_multiplier: 2.5
+    pullback_max_pct: 10.0
+    min_confidence: 0.55
+
+  XAUUSD:
+    ema_fast_period: 15
+    ema_slow_period: 35
+    atr_stop_multiplier: 1.8
+    pullback_max_pct: 5.0
+    min_confidence: 0.7
+
+  # Timeframe-specific overrides (applied to all symbols)
+  timeframe_overrides:
+    1m:
+      ema_fast_period: 8
+      ema_slow_period: 21
+      atr_stop_multiplier: 1.5
+      min_confidence: 0.4
+    15m:
+      ema_fast_period: 12
+      ema_slow_period: 26
+      atr_stop_multiplier: 2.0
+      min_confidence: 0.6
+    30m:
+      ema_fast_period: 20
+      ema_slow_period: 50
+      atr_stop_multiplier: 2.2
+      min_confidence: 0.65
+    1h:
+      ema_fast_period: 20
+      ema_slow_period: 50
+      atr_stop_multiplier: 2.5
+      min_confidence: 0.7
+
+# Alert settings
+alerts:
+  telegram:
+    enabled: true
+    rate_limit_seconds: 1.0    # Minimum seconds between messages
+    retry_attempts: 3          # Number of retry attempts
+    retry_delay: 5             # Delay between retries in seconds
+    message_format: "html"     # Message format: "html" or "markdown"
+    
+# Database settings (for advanced deployments)
+database:
+  # SQLite is default, but can be configured for PostgreSQL
+  # url: "postgresql://user:pass@localhost:5432/fintrix"
+  pool_size: 5
+  max_overflow: 10
+  echo: false  # Set to true for SQL query logging
+
+# Cache settings
+cache:
+  # Redis configuration (optional)
+  # url: "redis://localhost:6379/0"
+  default_ttl: 3600          # Default cache TTL in seconds
+  max_connections: 10
+
+# Feature flags
+features:
+  enable_paper_trading: true   # Enable paper trading functionality
+  enable_live_trading: false   # Enable live trading (DANGEROUS - use with caution)
+  enable_optimization: true    # Enable parameter optimization
+  enable_walk_forward: true    # Enable walk-forward analysis
+  enable_dashboard: true       # Enable Streamlit dashboard
+  enable_webhooks: false       # Enable webhook alerts
+
+# Optimization settings
+optimization:
+  max_trials: 100             # Maximum trials for parameter optimization
+  n_jobs: -1                  # Number of parallel jobs (-1 for all cores)
+  timeout_seconds: 3600       # Timeout for optimization in seconds
+  
+# Advanced settings (modify with caution)
+advanced:
+  signal_buffer_size: 1000    # Maximum signals to keep in memory
+  cleanup_interval_hours: 24  # Hours between automatic cleanup
+  backup_interval_hours: 168  # Hours between automatic backups (weekly)
+  max_log_files: 10          # Maximum number of log files to keep
+  max_log_size_mb: 100       # Maximum log file size in MB
+
+telegram:
+  bot_token: "8249923536:AAHASu_Cx06GhZTMO5fSfw-dDuvIAllSZOw"  # Replace with your actual Telegram bot token
+  chat_id: "1383128026"      # Replace with your Telegram chat ID
+
+use_binance_websocket_only: true
